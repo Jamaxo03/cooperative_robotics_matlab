@@ -5,10 +5,7 @@ classdef TaskAllignmentNodule< Task
     properties
         feedbackGain = 3          % Proportional gain 
         maxVelocity = 0.2   % Maximum absolute component of the reference [rad/s].
-        theta
-        w_rho
-        theta_max = 0.2
-        delta = 0.1
+        theta = 0
     end
 
     methods
@@ -21,9 +18,23 @@ classdef TaskAllignmentNodule< Task
             % Output:
             %   None. Updates obj.xdotbar.
  
-            obj.w_rho = ReducedVersorLemma([0 0 1]', robot.vTg(1:3,1));
-            obj.theta = norm(obj.w_rho);
-            obj.xdotbar = Saturate(obj.feedbackGain*((obj.theta_max - obj.delta) - obj.theta), obj.maxVelocity);
+            d = robot.wTg(1:3,4) - robot.wTv(1:3,4);
+            d_h = [d(1); d(2); 0];
+            if (norm(d_h) < 0.001)
+                obj.theta = 0;
+            else
+                a = atan2(d_h(2), d_h(1));
+                b = atan2(robot.wTv(2,1), robot.wTv(1,1));
+                obj.theta = a - b;
+
+                if (obj.theta > pi)
+                    obj.theta = obj.theta - 2*pi;
+                elseif(obj.theta < -pi)
+                    obj.theta = obj.theta + 2*pi;
+                end
+            end
+
+            obj.xdotbar = Saturate(obj.feedbackGain * (0 - obj.theta), obj.maxVelocity);
         end
 
         function updateJacobian(obj, robot)
@@ -35,13 +46,14 @@ classdef TaskAllignmentNodule< Task
             % Output:
             %   None. Updates obj.J, a [1x13] matrix with columns ordered as [seven arm joints, vehicle linear velocity, vehicle angular velocity].
 
-            
-            if (obj.theta ~= 0)
-                w_n = obj.w_rho / obj.theta;
-                obj.J = w_n'*[zeros(3,numel(robot.q)) zeros(3,3) robot.wTv(1:3,1:3)];
-            else
-                obj.J = zeros(1, numel(robot.q) + 6);
-            end
+            Jt_a = zeros(1,7);
+
+            Jt_v = zeros(1,3);
+
+            Jt_omega = -[0 0 1] * robot.wTv(1:3,1:3);
+
+            obj.J = [Jt_a Jt_v Jt_omega];
+
         end
 
         function updateActivation(obj, robot)
@@ -53,7 +65,7 @@ classdef TaskAllignmentNodule< Task
             % Output:
             %   None. Sets obj.A to an increasing bell shaped function
             %
-            obj.A = IncreasingBellShapedFunction(obj.theta_max - obj.delta, obj.theta_max, 0, 1, obj.theta);
+            obj.A = 1;
         end
     end
 end
