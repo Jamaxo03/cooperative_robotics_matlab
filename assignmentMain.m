@@ -18,7 +18,7 @@ clc; clear; close all;
 %% Configure and initialize the simulation
 % dt is both the integration step and the nominal controller sample time.
 dt       = 0.005;
-endTime  = 50;
+endTime  = 75;
 
 % UvmsModel owns state and kinematics; UvmsSim updates that shared handle.
 robotModel = UvmsModel();
@@ -31,24 +31,35 @@ unity = UnityInterface("127.0.0.1");
 %% Define one action as a strict-priority stack of tasks
 % The first cell is the highest-priority task. Add safety tasks before the action objective when extending this exercise (for example, joint limits).
 taskVehicleTotal = TaskVehicleTotal();
-taskMinAltitude1 = TaskAltitude(2, "inequality");
+taskMinAltitude = TaskAltitude(2, "inequality");
 taskHorizontalAttitude = TaskHorizontalAttitude();
-safe_waypoint_navigation_action = {taskMinAltitude1,taskHorizontalAttitude,taskVehicleTotal};
+safe_waypoint_navigation_action = {taskMinAltitude,taskHorizontalAttitude,taskVehicleTotal};
 
-taskMinAltitude2 = TaskAltitude(0.1, "equality");
+taskAlignment = TaskAllignmentNodule();
+taskDistance = TaskDistanceNodule();
 
-alignment_lending_action = {taskMinAltitude2};
+align_and_min_distance_action = {taskMinAltitude, taskHorizontalAttitude, taskAlignment, taskDistance};
 
-%landing = {task_land,task_hor_att,task_veh_pos};
-%unifiedList = {task_min_alt,task_land,task_hor_att,task_veh_pos_cont,task_veh_pos};
+taskLand = TaskAltitude(0.0, "equality");
+landing_action = {taskHorizontalAttitude, taskAlignment, taskDistance, taskLand};
 
-actionManager = ActionManager(robotModel);
+taskTool = TaskTool();
+taskStop = TaskStop();
+
+grasp_action = {taskStop, taskHorizontalAttitude, taskTool};
+
+UnifiedAction = {taskMinAltitude, taskStop, taskHorizontalAttitude, taskAlignment, taskDistance, taskLand, taskVehicleTotal, taskTool};
+
+actionManager = ActionManager_assignment(robotModel);
 actionManager.addAction("safe_navigation_action", safe_waypoint_navigation_action);
-%actionManager.addAction("landing", landing);
-%actionManager.setUnifiedList(unifiedList, 3);
-actionManager.setCurrentAction("safe_navigation_action");
+actionManager.addAction("align_and_min_distance", align_and_min_distance_action);
+actionManager.addAction("landing_action", landing_action);
+actionManager.addAction("grasp_action", grasp_action);
 
-task_set = safe_waypoint_navigation_action;
+actionManager.setUnifiedList(UnifiedAction, 3);
+actionManager.setCurrentAction("safe_navigation_action", sim.time);
+
+task_set = UnifiedAction;
 
 %% Set desired poses
 % Positions are in metres and orientations are [roll pitch yaw] in radians. Both poses are expressed in the inertial/world frame.
@@ -65,12 +76,16 @@ logger = SimulationLogger(ceil(endTime/dt)+1, robotModel, task_set);
 
 %% Run the closed-loop kinematic simulation
 tic
+flag1 = true;
+flag2 = false;
+flag3 = false;
+flag4 = false;
 for step = 1:sim.maxSteps
     % Read the newest sensor sample. If none is available, the interface keeps the previous altitude value.
     robotModel.altitude = unity.receiveAltitude(robotModel);
 
     % Update every task and solve the current strict-priority hierarchy.
-    [v_nu, q_dot] = actionManager.computeICAT(robotModel);
+    [v_nu, q_dot] = actionManager.computeICAT(robotModel, sim.time);
 
     % Integrate arm and vehicle velocities, then refresh all transforms.
     sim.step(v_nu, q_dot);
@@ -85,13 +100,47 @@ for step = 1:sim.maxSteps
     if mod(sim.loopCounter, round(1 / sim.dt)) == 0
         fprintf('t = %.2f s\n', sim.time);
         fprintf('alt = %.2f m\n', robotModel.altitude);
+        fprintf('theta = %.2f m\n', taskAlignment.theta);
+        fprintf('dist = %.2f m\n', taskDistance.d);
     end
 
-    %if norm(robotModel.eta(1:2) - w_vehicle_goal_position(1:2)) < 0.05
+    if flag1 && (norm(robotModel.eta(1:2) - w_vehicle_goal_position(1:2)) < 0.5)
          
-        %actionManager.setCurrentAction("landing", sim.time);
-       
-    %end
+        actionManager.setCurrentAction("align_and_min_distance", sim.time);
+        fprintf('transizione numero 1 fatta\n');
+
+        flag1 = false;
+        flag2 = true;
+    end
+
+    if (flag2 && (norm(taskAlignment.theta) < 0.05) && (0.5 < taskDistance.d) && (taskDistance.d < 1.5))
+
+        actionManager.setCurrentAction("landing_action", sim.time);
+        fprintf('transizione numero 2 fatta\n');
+
+        flag2 = false;
+        flag3 = true;
+    end
+
+    if (flag3 && (norm(taskAlignment.theta) < 0.05) && (0.5 < taskDistance.d) && (taskDistance.d < 2) && (robotModel.altitude < 0.01))
+
+        actionManager.setCurrentAction("grasp_action", sim.time);
+        fprintf('transizione numero 3 fatta\n');
+
+        taskStop.updateTransform(robotModel);
+
+        flag3 = false;
+        flag4 = true;
+    end
+
+    if flag4
+        [angErr, linErr] = CartesianError(robotModel.wTg, robotModel.wTt);
+        if norm(linErr) < 0.01 && norm(angErr) < 0.02
+            fprintf('finito tutto: t = %.2f s\n', sim.time);
+            flag4 = false;
+        end
+    
+    end
 
     % Busy-wait until one sample period has elapsed when real-time playback is desired. 
     % Remove this call to execute the simulation as fast as possible.

@@ -7,8 +7,8 @@ classdef TaskHorizontalAttitude < Task
         maxVelocity = 0.2   % Maximum absolute component of the reference [rad/s].
         theta
         w_rho
-        theta_max = 0.2
-        delta = 0.1
+        theta_max = 0.03
+        delta = 0.01
     end
 
     methods

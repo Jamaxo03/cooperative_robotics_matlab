@@ -4,10 +4,11 @@ classdef TaskDistanceNodule< Task
 
     properties
         feedbackGain = 3          % Proportional gain 
-        maxVelocity = 0.2   % Maximum absolute component of the reference [rad/s].
-        theta
-        w_rho
-        theta_max = 0.2
+        maxVelocity = 0.2 % Maximum absolute component of the reference [rad/s].
+        r_h = zeros(3,1)
+        d = 0
+        d_max = 1.5
+        d_min = 0.5
         delta = 0.1
     end
 
@@ -21,9 +22,11 @@ classdef TaskDistanceNodule< Task
             % Output:
             %   None. Updates obj.xdotbar.
  
-            obj.w_rho = ReducedVersorLemma([0 0 1]', robot.wTv(1:3,3));
-            obj.theta = norm(obj.w_rho);
-            obj.xdotbar = Saturate(obj.feedbackGain*((obj.theta_max - obj.delta) - obj.theta), obj.maxVelocity);
+            r = robot.wTg(1:3,4) - robot.wTv(1:3,4);
+            obj.r_h = [r(1); r(2); 0];
+            obj.d = norm(obj.r_h);
+            obj.xdotbar = Saturate(obj.feedbackGain * (((obj.d_max + obj.d_min)/2) - obj.d) , obj.maxVelocity);
+
         end
 
         function updateJacobian(obj, robot)
@@ -35,13 +38,17 @@ classdef TaskDistanceNodule< Task
             % Output:
             %   None. Updates obj.J, a [1x13] matrix with columns ordered as [seven arm joints, vehicle linear velocity, vehicle angular velocity].
 
-            
-            if (obj.theta ~= 0)
-                w_n = obj.w_rho / obj.theta;
-                obj.J = w_n'*[zeros(3,numel(robot.q)) zeros(3,3) robot.wTv(1:3,1:3)];
+            Jt_a = zeros(1,7);
+            if (norm(obj.r_h) < 0.001)
+                Jt_v = zeros(1,3);
+              
             else
-                obj.J = zeros(1, numel(robot.q) + 6);
+                n_h = obj.r_h / norm(obj.r_h);
+                Jt_v = -n_h' * robot.wTv(1:3,1:3);
             end
+  
+            Jt_omega = zeros(1,3);
+            obj.J = [Jt_a Jt_v Jt_omega];
         end
 
         function updateActivation(obj, robot)
@@ -53,7 +60,10 @@ classdef TaskDistanceNodule< Task
             % Output:
             %   None. Sets obj.A to an increasing bell shaped function
             %
-            obj.A = IncreasingBellShapedFunction(obj.theta_max - obj.delta, obj.theta_max, 0, 1, obj.theta);
+            A = IncreasingBellShapedFunction(obj.d_max - obj.delta, obj.d_max, 0, 1, obj.d);
+            B = DecreasingBellShapedFunction(obj.d_min, obj.d_min + obj.delta, 0, 1, obj.d);
+            obj.A = A + B;
+                                                          
         end
     end
 end

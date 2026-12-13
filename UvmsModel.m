@@ -78,7 +78,7 @@ classdef UvmsModel < handle
             % Initial arm configuration and vehicle pose used by the exercise.
             obj.q      = [-0.0031 0 0.0128 -1.2460 0.0137 0.0853 -pi/2]';
             % Exercise 1
-            obj.eta    = [8 34 -40 0 0 0]';
+            obj.eta    = [8 34 -36 0 0 0]';
             % Exercise 2
             % obj.eta    = [10.5 35.5 -36 -pi/3 pi/3 pi/2]';
 
