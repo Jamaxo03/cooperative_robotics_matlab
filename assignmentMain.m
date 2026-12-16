@@ -33,20 +33,20 @@ unity = UnityInterface("127.0.0.1");
 taskVehicleTotal = TaskVehicleTotal();
 taskMinAltitude = TaskAltitude(2, "inequality");
 taskHorizontalAttitude = TaskHorizontalAttitude();
-safe_waypoint_navigation_action = {taskMinAltitude,taskHorizontalAttitude,taskVehicleTotal};
+safe_waypoint_navigation_action = {taskMinAltitude, taskHorizontalAttitude, taskVehicleTotal};
 
-taskAlignment = TaskAllignmentNodule();
+taskAlignment = TaskAlignmentNodule();
 taskDistance = TaskDistanceNodule();
 
 align_and_min_distance_action = {taskMinAltitude, taskHorizontalAttitude, taskAlignment, taskDistance};
 
-taskLand = TaskAltitude(0.0, "equality");
+taskLand = TaskLand(taskAlignment, taskDistance);
 landing_action = {taskHorizontalAttitude, taskAlignment, taskDistance, taskLand};
 
 taskTool = TaskTool();
 taskStop = TaskStop();
 
-grasp_action = {taskStop, taskHorizontalAttitude, taskTool};
+grasp_action = {taskStop, taskTool};
 
 UnifiedAction = {taskMinAltitude, taskStop, taskHorizontalAttitude, taskAlignment, taskDistance, taskLand, taskVehicleTotal, taskTool};
 
@@ -100,7 +100,7 @@ for step = 1:sim.maxSteps
     if mod(sim.loopCounter, round(1 / sim.dt)) == 0
         fprintf('t = %.2f s\n', sim.time);
         fprintf('alt = %.2f m\n', robotModel.altitude);
-        fprintf('theta = %.2f m\n', taskAlignment.theta);
+        fprintf('theta = %.2f rad\n', taskAlignment.theta);
         fprintf('dist = %.2f m\n', taskDistance.d);
     end
 
@@ -122,7 +122,7 @@ for step = 1:sim.maxSteps
         flag3 = true;
     end
 
-    if (flag3 && (norm(taskAlignment.theta) < 0.05) && (0.5 < taskDistance.d) && (taskDistance.d < 2) && (robotModel.altitude < 0.01))
+    if flag3 && (taskLand.g > 0) && (robotModel.altitude < 0.01)
 
         actionManager.setCurrentAction("grasp_action", sim.time);
         fprintf('transizione numero 3 fatta\n');

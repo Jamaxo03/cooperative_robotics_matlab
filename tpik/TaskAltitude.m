@@ -16,6 +16,8 @@ classdef TaskAltitude < Task
             obj.type = type;
             if obj.type == "equality"
                 obj.delta = 0;
+            elseif obj.type ~= "inequality"
+                error("Invalid parameter type");
             end
         end
 
@@ -29,7 +31,7 @@ classdef TaskAltitude < Task
             else
                 obj.xdotbar = Saturate(obj.feedbackGain*((obj.distMax + obj.delta) - robot.altitude), 0.5);
             end
-            end
+        end
 
         function updateJacobian(obj, robot)
             %UPDATEJACOBIAN Build the tool Jacobian for arm and vehicle motion.
@@ -59,8 +61,10 @@ classdef TaskAltitude < Task
                 obj.A = 0;                       % no measurement: task off
             elseif obj.type == "equality"
                 obj.A = 1;
-            else
+            elseif obj.type == "inequality"
                 obj.A = DecreasingBellShapedFunction(obj.distMax, obj.distMax+obj.delta, 0, 1, robot.altitude);
+            else
+                error("Invalid parameter type");
             end
         end
     end
