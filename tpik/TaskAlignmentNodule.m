@@ -1,4 +1,4 @@
-classdef TaskAllignmentNodule< Task
+classdef TaskAlignmentNodule< Task
     %TASKHORIZONTALATTITUDE Summary of this class goes here
     %   Detailed explanation goes here
 

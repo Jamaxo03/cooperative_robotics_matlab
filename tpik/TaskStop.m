@@ -6,7 +6,7 @@ classdef TaskStop < Task
         feedbackGain = 3          % Proportional gain 
         maxLinearVelocity = 1
         maxAngularVelocity = 1
-        wTv_fixed = zeros(4,4)
+        wTv_fixed = eye(4);
     end
 
     methods
