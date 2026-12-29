@@ -22,6 +22,7 @@ classdef Task < handle
         lambda = 1e-4
         threshold = 0.01
         gain = 10
+        isBinary = false
     end
 
     methods (Abstract)

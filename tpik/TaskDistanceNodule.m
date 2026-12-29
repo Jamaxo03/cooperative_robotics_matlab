@@ -7,12 +7,17 @@ classdef TaskDistanceNodule< Task
         maxVelocity = 0.2 % Maximum absolute component of the reference [rad/s].
         r_h = zeros(3,1)
         d = 0
-        d_max = 1.5
-        d_min = 0.5
-        delta = 0.1
+        d_max
+        d_min
+        delta
     end
 
     methods
+        function obj = TaskDistanceNodule(d_max, d_min, delta)
+            obj.d_max = d_max;
+            obj.d_min = d_min;
+            obj.delta = delta;
+        end
         function updateReference(obj, robot)
             %UPDATEREFERENCE Build a bounded world-frame position feedback velocity.
             %

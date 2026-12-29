@@ -18,7 +18,7 @@ clc; clear; close all;
 %% Configure and initialize the simulation
 % dt is both the integration step and the nominal controller sample time.
 dt       = 0.005;
-endTime  = 75;
+endTime  = 65;
 
 % UvmsModel owns state and kinematics; UvmsSim updates that shared handle.
 robotModel = UvmsModel();
@@ -36,7 +36,7 @@ taskHorizontalAttitude = TaskHorizontalAttitude();
 safe_waypoint_navigation_action = {taskMinAltitude, taskHorizontalAttitude, taskVehicleTotal};
 
 taskAlignment = TaskAlignmentNodule();
-taskDistance = TaskDistanceNodule();
+taskDistance = TaskDistanceNodule(1.5, 1.2, 0.1);
 
 align_and_min_distance_action = {taskMinAltitude, taskHorizontalAttitude, taskAlignment, taskDistance};
 
@@ -76,10 +76,11 @@ logger = SimulationLogger(ceil(endTime/dt)+1, robotModel, task_set);
 
 %% Run the closed-loop kinematic simulation
 tic
-flag1 = true;
-flag2 = false;
-flag3 = false;
-flag4 = false;
+phase = 1;
+N = sim.maxSteps;
+sig = struct('t', NaN(1,N), 'altitude', NaN(1,N), 'z', NaN(1,N), 'theta', NaN(1,N), 'd', NaN(1,N));
+tSwitch = NaN(1,3);     % inizio di allineamento, atterraggio, presa
+
 for step = 1:sim.maxSteps
     % Read the newest sensor sample. If none is available, the interface keeps the previous altitude value.
     robotModel.altitude = unity.receiveAltitude(robotModel);
@@ -95,6 +96,11 @@ for step = 1:sim.maxSteps
 
     % Store state, task references and activations at the current sample.
     logger.update(sim.time, sim.loopCounter);
+    sig.t(step)        = sim.time;
+    sig.altitude(step) = robotModel.altitude;
+    sig.z(step)        = robotModel.eta(3);
+    sig.theta(step)    = taskAlignment.theta;
+    sig.d(step)        = taskDistance.d;
 
     % Print a compact status update approximately once per simulated second.
     if mod(sim.loopCounter, round(1 / sim.dt)) == 0
@@ -104,40 +110,45 @@ for step = 1:sim.maxSteps
         fprintf('dist = %.2f m\n', taskDistance.d);
     end
 
-    if flag1 && (norm(robotModel.eta(1:2) - w_vehicle_goal_position(1:2)) < 0.5)
-         
-        actionManager.setCurrentAction("align_and_min_distance", sim.time);
-        fprintf('transizione numero 1 fatta\n');
+    if phase == 1
+        errXY  = norm(robotModel.eta(1:2) - w_vehicle_goal_position(1:2));
+        errYaw = abs(robotModel.eta(6) - w_vehicle_goal_orientation(3));
+        
+        if errXY < 0.1 && errYaw < 0.05
 
-        flag1 = false;
-        flag2 = true;
+            actionManager.setCurrentAction("align_and_min_distance", sim.time);
+            fprintf('transizione numero 1 fatta\n');
+            tSwitch(1) = sim.time;
+
+            phase = 2;
+        end
     end
 
-    if (flag2 && (norm(taskAlignment.theta) < 0.05) && (0.5 < taskDistance.d) && (taskDistance.d < 1.5))
+    if (phase == 2 && (norm(taskAlignment.theta) < 0.05) && (taskDistance.d_min < taskDistance.d) && (taskDistance.d < taskDistance.d_max))
 
         actionManager.setCurrentAction("landing_action", sim.time);
         fprintf('transizione numero 2 fatta\n');
+        tSwitch(2) = sim.time;
 
-        flag2 = false;
-        flag3 = true;
+        phase = 3;
     end
 
-    if flag3 && (taskLand.g > 0) && (robotModel.altitude < 0.01)
+    if phase == 3 && (taskLand.g > 0) && (robotModel.altitude < 0.01)
 
         actionManager.setCurrentAction("grasp_action", sim.time);
         fprintf('transizione numero 3 fatta\n');
 
         taskStop.updateTransform(robotModel);
+        tSwitch(3) = sim.time;
 
-        flag3 = false;
-        flag4 = true;
+        phase = 4;
     end
 
-    if flag4
+    if phase == 4
         [angErr, linErr] = CartesianError(robotModel.wTg, robotModel.wTt);
         if norm(linErr) < 0.01 && norm(angErr) < 0.02
             fprintf('finito tutto: t = %.2f s\n', sim.time);
-            flag4 = false;
+            phase = 5;
         end
     
     end
@@ -149,6 +160,10 @@ end
 
 %% Review results and release communication resources
 logger.plotAll();
+% stesso ordine di UnifiedAction
+taskNames = ["Minimum altitude", "Vehicle stop", "Horizontal attitude", "Alignment to nodule", ...
+             "Distance to nodule", "Landing", "Vehicle pose", "Tool pose"];
+PlotMission(sig, logger, tSwitch, taskNames, taskMinAltitude, taskDistance, w_vehicle_goal_position(3));
 
 % Explicit deletion closes UDP sockets before the script terminates.
 delete(unity);

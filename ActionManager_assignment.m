@@ -112,6 +112,8 @@ classdef ActionManager_assignment < handle
 
                 if inCurr(i) && inPrev(i)
                     ap = 1;
+                elseif tasks{i}.isBinary         
+                    ap = double(inCurr(i));
                 elseif inCurr(i)
                     ap = IncreasingBellShapedFunction(0, obj.tTransition, 0, 1, tau);
                 elseif inPrev(i)

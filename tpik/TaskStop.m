@@ -6,10 +6,14 @@ classdef TaskStop < Task
         feedbackGain = 3          % Proportional gain 
         maxLinearVelocity = 1
         maxAngularVelocity = 1
-        wTv_fixed = eye(4);
+        wTv_fixed = eye(4)
     end
 
     methods
+        function obj = TaskStop()
+            obj.isBinary = true;
+        end
+        
         function updateReference(obj, robot)
             %UPDATEREFERENCE Build a bounded world-frame position feedback velocity.
             %

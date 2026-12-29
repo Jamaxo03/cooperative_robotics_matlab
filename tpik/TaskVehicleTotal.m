@@ -4,7 +4,7 @@ classdef TaskVehicleTotal < Task
     % The task drives the tool frame vTt toward the goal frame vTg. Both frames are expressed relative to the vehicle, so the resulting error, reference velocity and Jacobian use a consistent vehicle-frame representation. All six components are permanently active.
 
     properties
-        feedbackGain = 0.2        % Proportional gain that converts Cartesian error into a velocity reference [1/s].
+        feedbackGain = 0.5       % Proportional gain that converts Cartesian error into a velocity reference [1/s].
         maxAngularVelocity = 0.2  % Maximum absolute component of the angular velocity reference [rad/s].
         maxLinearVelocity = 1   % Maximum absolute component of the linear velocity reference [m/s].
     end
