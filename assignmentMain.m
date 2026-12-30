@@ -18,7 +18,7 @@ clc; clear; close all;
 %% Configure and initialize the simulation
 % dt is both the integration step and the nominal controller sample time.
 dt       = 0.005;
-endTime  = 65;
+endTime  = 60;
 
 % UvmsModel owns state and kinematics; UvmsSim updates that shared handle.
 robotModel = UvmsModel();
@@ -38,8 +38,6 @@ safe_waypoint_navigation_action = {taskMinAltitude, taskHorizontalAttitude, task
 taskAlignment = TaskAlignmentNodule();
 taskDistance = TaskDistanceNodule(1.5, 1.2, 0.1);
 
-align_and_min_distance_action = {taskMinAltitude, taskHorizontalAttitude, taskAlignment, taskDistance};
-
 taskLand = TaskLand(taskAlignment, taskDistance);
 landing_action = {taskHorizontalAttitude, taskAlignment, taskDistance, taskLand};
 
@@ -48,11 +46,10 @@ taskStop = TaskStop();
 
 grasp_action = {taskStop, taskTool};
 
-UnifiedAction = {taskMinAltitude, taskStop, taskHorizontalAttitude, taskAlignment, taskDistance, taskLand, taskVehicleTotal, taskTool};
+UnifiedAction = {taskMinAltitude,  taskStop, taskHorizontalAttitude, taskAlignment, taskDistance, taskLand, taskVehicleTotal, taskTool};
 
 actionManager = ActionManager_assignment(robotModel);
 actionManager.addAction("safe_navigation_action", safe_waypoint_navigation_action);
-actionManager.addAction("align_and_min_distance", align_and_min_distance_action);
 actionManager.addAction("landing_action", landing_action);
 actionManager.addAction("grasp_action", grasp_action);
 
@@ -79,7 +76,7 @@ tic
 phase = 1;
 N = sim.maxSteps;
 sig = struct('t', NaN(1,N), 'altitude', NaN(1,N), 'z', NaN(1,N), 'theta', NaN(1,N), 'd', NaN(1,N));
-tSwitch = NaN(1,3);     % inizio di allineamento, atterraggio, presa
+tSwitch = NaN(1,2);     % inizio di allineamento, atterraggio, presa
 
 for step = 1:sim.maxSteps
     % Read the newest sensor sample. If none is available, the interface keeps the previous altitude value.
@@ -116,7 +113,7 @@ for step = 1:sim.maxSteps
         
         if errXY < 0.1 && errYaw < 0.05
 
-            actionManager.setCurrentAction("align_and_min_distance", sim.time);
+            actionManager.setCurrentAction("landing_action", sim.time);
             fprintf('transizione numero 1 fatta\n');
             tSwitch(1) = sim.time;
 
@@ -124,31 +121,22 @@ for step = 1:sim.maxSteps
         end
     end
 
-    if (phase == 2 && (norm(taskAlignment.theta) < 0.05) && (taskDistance.d_min < taskDistance.d) && (taskDistance.d < taskDistance.d_max))
+    if phase == 2 && (taskLand.g > 0) && (robotModel.altitude < 0.01)
 
-        actionManager.setCurrentAction("landing_action", sim.time);
+        actionManager.setCurrentAction("grasp_action", sim.time);
         fprintf('transizione numero 2 fatta\n');
+
+        taskStop.updateTransform(robotModel);
         tSwitch(2) = sim.time;
 
         phase = 3;
     end
 
-    if phase == 3 && (taskLand.g > 0) && (robotModel.altitude < 0.01)
-
-        actionManager.setCurrentAction("grasp_action", sim.time);
-        fprintf('transizione numero 3 fatta\n');
-
-        taskStop.updateTransform(robotModel);
-        tSwitch(3) = sim.time;
-
-        phase = 4;
-    end
-
-    if phase == 4
+    if phase == 3
         [angErr, linErr] = CartesianError(robotModel.wTg, robotModel.wTt);
         if norm(linErr) < 0.01 && norm(angErr) < 0.02
             fprintf('finito tutto: t = %.2f s\n', sim.time);
-            phase = 5;
+            phase = 4;
         end
     
     end

@@ -39,18 +39,18 @@ end
 function plotAltitude(sig, tSwitch, taskMinAltitude, zDesired)
     tEnd  = sig.t(end);
     tNav  = valueOr(tSwitch(1), tEnd);        % the desired depth is tracked only until here
-    tLand = valueOr(tSwitch(2), tEnd);        % the minimum altitude task is active until here
+    
     hMin  = taskMinAltitude.distMax;
     hAct  = hMin + taskMinAltitude.delta;
 
     figure('Name', '1.3 Altitude', 'Position', [120 100 900 420]);
     plot(sig.t, sig.altitude, 'LineWidth', 1.5); hold on; grid on;
-    plot([0 tLand], [hMin hMin], '--r', 'LineWidth', 1.2);
-    plot([0 tLand], [hAct hAct], '--', 'Color', [0.9 0.6 0], 'LineWidth', 1.2);
+    plot([0 tNav], [hMin hMin], '--r', 'LineWidth', 1.2);
+    plot([0 tNav], [hAct hAct], '--', 'Color', [0.9 0.6 0], 'LineWidth', 1.2);
     legend('altitude', sprintf('minimum, A = 1 (%.1f m)', hMin), ...
            sprintf('activation start, A = 0 (%.1f m)', hAct), 'AutoUpdate', 'off');
     xlim([0 tEnd]); xlabel('t [s]'); ylabel('altitude [m]');
-    title(sprintf('Vehicle altitude (minimum before landing: %.2f m)', min(sig.altitude(sig.t <= tLand))));
+    title(sprintf('Vehicle altitude (minimum before landing: %.2f m)', min(sig.altitude(sig.t <= tNav))));
     drawActions(tSwitch, true);
 
     figure('Name', '1.3 Depth', 'Position', [140 150 900 420]);
@@ -75,7 +75,7 @@ function plotAlignment(sig, tSwitch, taskDistance)
     yline( thetaOk, '--r');
     yline(-thetaOk, '--r');
     ylabel('\theta [rad]');
-    k = find(sig.t >= tSwitch(3), 1);         % empty if the grasp has not started
+    k = find(sig.t >= tSwitch(2), 1);         % empty if the grasp has not started
     if isempty(k)
         title('Misalignment to the nodule');
     else
@@ -85,7 +85,7 @@ function plotAlignment(sig, tSwitch, taskDistance)
 
     nexttile;
     plot(sig.t, sig.d, 'LineWidth', 1.5); grid on; xlim([0 tEnd]);
-    yline(taskDistance.d_min, '--r', 'd_{min}');
+    yline(taskDistance.d_min, '--r', 'd_{min}', 'LabelVerticalAlignment', 'bottom');
     yline(taskDistance.d_max, '--r', 'd_{max}');
     ylabel('d [m]'); title('Horizontal distance to the nodule');
     drawActions(tSwitch, false);
@@ -96,11 +96,19 @@ function plotAlignment(sig, tSwitch, taskDistance)
     drawActions(tSwitch, false);
 
     xlabel(layout, 't [s]');
+    % The descent is allowed (g > 0) only when theta and d are both within their limits
+    kd = find(sig.t >= tSwitch(1) & abs(sig.theta) < thetaOk & ...
+          sig.d > taskDistance.d_min & sig.d < taskDistance.d_max, 1);
+    if ~isempty(kd)
+        for i = 1:3
+            xline(nexttile(i), sig.t(kd), '-.', 'descent enabled', 'Color', [0 0.5 0], 'LineWidth', 1.2);
+        end
+    end
 end
 
 %% Helpers
 function drawActions(tSwitch, showLabels)
-    names = ["alignment", "landing", "grasp"];
+    names = ["landing", "grasp"];
     for i = 1:numel(tSwitch)
         if isnan(tSwitch(i)), continue; end
         h = xline(tSwitch(i), '--k', 'HandleVisibility', 'off');
