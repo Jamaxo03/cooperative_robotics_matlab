@@ -50,7 +50,7 @@ function plotAltitude(sig, tSwitch, taskMinAltitude, zDesired)
     legend('altitude', sprintf('minimum, A = 1 (%.1f m)', hMin), ...
            sprintf('activation start, A = 0 (%.1f m)', hAct), 'AutoUpdate', 'off');
     xlim([0 tEnd]); xlabel('t [s]'); ylabel('altitude [m]');
-    title(sprintf('Vehicle altitude (minimum before landing: %.2f m)', min(sig.altitude(sig.t <= tNav))));
+    title('Vehicle altitude');
     drawActions(tSwitch, true);
 
     figure('Name', '1.3 Depth', 'Position', [140 150 900 420]);
@@ -75,12 +75,7 @@ function plotAlignment(sig, tSwitch, taskDistance)
     yline( thetaOk, '--r');
     yline(-thetaOk, '--r');
     ylabel('\theta [rad]');
-    k = find(sig.t >= tSwitch(2), 1);         % empty if the grasp has not started
-    if isempty(k)
-        title('Misalignment to the nodule');
-    else
-        title(sprintf('Misalignment to the nodule (at touchdown: %.1e rad)', sig.theta(k)));
-    end
+    title('Misalignment to the nodule');
     drawActions(tSwitch, true);
 
     nexttile;

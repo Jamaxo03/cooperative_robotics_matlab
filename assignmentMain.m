@@ -72,6 +72,10 @@ robotModel.setGoal(w_arm_goal_position, w_arm_goal_orientation, w_vehicle_goal_p
 logger = SimulationLogger(ceil(endTime/dt)+1, robotModel, task_set);
 
 %% Run the closed-loop kinematic simulation
+% scarta la quota della simulazione precedente
+unity.send(robotModel);
+pause(1);
+robotModel.altitude = unity.receiveAltitude(robotModel);
 tic
 phase = 1;
 N = sim.maxSteps;
