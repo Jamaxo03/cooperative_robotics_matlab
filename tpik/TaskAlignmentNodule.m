@@ -48,7 +48,16 @@ classdef TaskAlignmentNodule< Task
 
             Jt_a = zeros(1,7);
 
-            Jt_v = zeros(1,3);
+            
+            % Distanza orizzontale veicolo-nodulo, proiettata nel mondo
+            d = robot.wTg(1:3,4) - robot.wTv(1:3,4);
+            d_h = [d(1); d(2); 0];
+
+            if norm(d_h) < 0.001
+                Jt_v = zeros(1,3);      % direzione non definita sopra il nodulo
+            else
+                Jt_v = -[0 0 1] * skew(d_h) * robot.wTv(1:3,1:3) / norm(d_h)^2;
+            end
 
             Jt_omega = -[0 0 1] * robot.wTv(1:3,1:3);
 
